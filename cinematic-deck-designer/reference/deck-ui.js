@@ -390,6 +390,7 @@ body.nresize,body.nresize *{cursor:ns-resize!important;user-select:none!importan
     else if (k === '?' || k === 'h' || k === 'H' || k === '/') toggle('help');
   }
   document.addEventListener('keydown', key);
+  if (A.speaker && A.speaker.useGo) A.speaker.useGo(i => A.go(i, { jump: true }));   // the speaker view's jumps use the slide list's path
   const surf = A.surface || document.body;
   let hadFocus = document.hasFocus();
   addEventListener('pointerdown', () => { hadFocus = document.hasFocus(); }, true);

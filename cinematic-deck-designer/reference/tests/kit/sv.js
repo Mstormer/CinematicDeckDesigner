@@ -11,6 +11,7 @@
 //  6 editing: Edit notes, arrows type, Cmd/Ctrl+Enter saves into the slide's notes, Esc cancels, changing slide saves,
 //    the saved file carries the edit, it survives a reload
 //  7 the last slide: the Next preview shows the end card
+//  8 jumping: double-click a slide's script, type a number on the count, drag the count (Esc cancels, edge keeps flipping)
 // Screenshots sv-*.png. Exit 1 on any failure.
 const L = require('./lib');
 const [file, out] = process.argv.slice(2);
@@ -73,7 +74,7 @@ const PREFS = () => JSON.parse(localStorage.getItem(Object.keys(localStorage).fi
   ok(r.futOp === '0.5' && !!r.cut, `later text at half strength, cut line set (${r.futOp}, ${r.cut})`);
   ok(/138, 214, 168/.test(r.curQ) && /255, 122, 110/.test(r.futQ), `cues: this slide green, later slides red (${r.curQ} / ${r.futQ})`);
   ok(r.stx.length > 5, `the status line is filled ("${r.stx.slice(0, 50)}")`);
-  ok(r.ti === `3/${S.length}` && r.tip === S[2].title, `the toolbar shows ${r.ti} with the title "${r.tip}" as its tooltip`);
+  ok(r.ti === `3/${S.length}` && r.tip.startsWith(S[2].title), `the toolbar shows ${r.ti} with the title "${r.tip}" as its tooltip`);
   const st0 = r.st; await page.evaluate(() => window.__deck.go(3));
   const samples = []; for (let i = 0; i < 14; i++) { samples.push(await sv.evaluate(() => document.getElementById('nt').scrollTop)); await L.sleep(45); }
   await L.idle(page); await L.sleep(500); r = await script();
@@ -137,6 +138,34 @@ const PREFS = () => JSON.parse(localStorage.getItem(Object.keys(localStorage).fi
   const last = await sv.evaluate(() => ({ end: /End of the talk/.test(document.getElementById('pnext').contentDocument.body.textContent), lbl: document.getElementById('pnl').textContent, fut: document.querySelectorAll('#nt .fut').length, cur: !!document.querySelector('#nt .cur-s') }));
   ok(last.end && last.fut === 0 && last.cur, `last slide: end card next, no later slides (${last.lbl})`);
   await sv.screenshot({ path: L.path.join(out, 'sv-last.png') });
+
+  // 8 jumping: double-click another slide's script; double-click the count and type; drag the count to flip through
+  const curI = () => page.evaluate(() => window.__deck.cur), N = S.length;
+  const start = Math.min(5, N - 1), typed = Math.min(7, N - 2), hop = Math.min(6, N - 1 - typed);
+  await page.evaluate(i => window.__deck.go(i, { instant: true, force: true }), start); await L.sleep(1200);
+  await sv.locator('#nt [data-i="1"] .slt').dblclick(); await L.sleep(1200);
+  ok(await curI() === 1, `double-clicking an earlier slide's script jumps there (slide ${await curI() + 1})`);
+  await sv.locator(`#nt [data-i="${start - 1}"] .slt`).dblclick(); await L.sleep(1200);
+  ok(await curI() === start - 1, `double-clicking a later slide's script jumps there (slide ${await curI() + 1})`);
+  await sv.dblclick('#ti'); await sv.keyboard.type(String(typed + 1)); await L.sleep(150);
+  ok(await curI() === start - 1, 'typing a slide number drives nothing until Enter');
+  await sv.keyboard.press('Enter'); await L.sleep(1200);
+  ok(await curI() === typed, `double-click the count, type ${typed + 1}, Enter goes there (slide ${await curI() + 1})`);
+  const boxShut = () => sv.evaluate(() => document.getElementById('jn').hidden && !document.getElementById('ti').hidden);
+  await sv.dblclick('#ti'); await sv.keyboard.type('2'); await sv.keyboard.press('Escape'); await L.sleep(800);
+  ok(await curI() === typed && await boxShut(), 'Esc leaves the slide where it is');
+  await sv.dblclick('#ti'); await sv.keyboard.type('2'); await sv.click('#st'); await L.sleep(800);
+  ok(await curI() === typed && await boxShut(), 'clicking away from the number box cancels it');
+  const at = () => sv.evaluate(() => { const r = document.getElementById('ti').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  let [x, y] = await at(); await sv.mouse.move(x, y); await sv.mouse.down(); await sv.mouse.move(x + hop * 10, y, { steps: 12 }); await L.sleep(300);
+  const during = await sv.evaluate(() => [document.getElementById('ti').textContent, document.getElementById('tt').textContent]);
+  ok(await curI() === typed && during[0] === `${typed + hop + 1}/${N}` && during[1].startsWith(`${typed + hop + 1}.`), `dragging flips through in the speaker view only (${during[0]}, "${during[1]}", deck still on ${await curI() + 1})`);
+  await sv.mouse.up(); await L.sleep(1200);
+  ok(await curI() === typed + hop, `releasing moves the deck (slide ${await curI() + 1})`);
+  [x, y] = await at(); await sv.mouse.move(x, y); await sv.mouse.down(); await sv.mouse.move(x - 30, y, { steps: 8 }); await sv.keyboard.press('Escape'); await sv.mouse.up(); await L.sleep(900);
+  ok(await curI() === typed + hop, 'Esc during a drag cancels it');
+  [x, y] = await at(); await sv.mouse.move(x, y); await sv.mouse.down(); await sv.mouse.move(2, y, { steps: 6 }); await L.sleep(Math.min(8000, 600 + N * 120)); await sv.mouse.up(); await L.sleep(1200);
+  ok(await curI() === 0, `holding at the window's edge keeps flipping back to the first slide (slide ${await curI() + 1})`);
 
   ok(!log.some(e => /pageerror/.test(e)), `no page errors${log.length ? ': ' + log.slice(0, 4).join('; ') : ''}`);
   await b.close();

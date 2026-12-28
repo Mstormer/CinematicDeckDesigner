@@ -30,11 +30,11 @@ const STUB = () => { window.showSaveFilePicker = async o => ({ name: 'captured.h
       const read = () => sv.evaluate(() => { const f = document.getElementById('pnow'), sl = f && f.contentDocument && f.contentDocument.querySelector('.slide'); return { t: document.getElementById('ti').textContent, c: document.getElementById('ti').title, now: sl ? sl.dataset.title : '', notes: document.getElementById('nt').textContent.length }; });
       await L.settle(page, 2, 600); await L.sleep(1300);
       let r = await read();
-      ok(r.now === S[2].title && r.t === `3/${S.length}` && r.c === S[2].title && r.notes > 20, `speaker view mirrors slide 3 (${r.now}, "${r.t} ${r.c}", notes ${r.notes} chars)`);
+      ok(r.now === S[2].title && r.t === `3/${S.length}` && r.c.startsWith(S[2].title) && r.notes > 20, `speaker view mirrors slide 3 (${r.now}, "${r.t} ${r.c}", notes ${r.notes} chars)`);
       await sv.screenshot({ path: L.path.join(out, 'tool-speaker.png') });
       await page.evaluate(() => window.__deck.next()); await L.idle(page); await L.sleep(500);
       r = await read(); const cur = await page.evaluate(() => [window.__deck.cur, window.__deck.step]);
-      ok(r.now === S[cur[0]].title && r.t === `${cur[0] + 1}/${S.length}` && r.c === S[cur[0]].title, `speaker view follows next() (${r.now}, "${r.t}")`);
+      ok(r.now === S[cur[0]].title && r.t === `${cur[0] + 1}/${S.length}` && r.c.startsWith(S[cur[0]].title), `speaker view follows next() (${r.now}, "${r.t}")`);
     }
     // cue words: the first slide with builds and cues after the cover
     const cueS = await page.evaluate(() => [...document.querySelectorAll('#slides > .slide')].map((s, i) => ({ i, b: (s.querySelector('[data-step="1"][data-cue]') || s.querySelector('[data-step="1"]') || {}).dataset?.cue || '', max: window.__deck.maxStep(i) })).filter(x => x.i > 0 && x.b && x.max >= 1));

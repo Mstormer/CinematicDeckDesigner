@@ -23,7 +23,7 @@ Build a deck first: `cd <copy> && python3 -I assemble.py out/mark4.html`.
 | qrread.js | `node qrread.js <png> [x,y,w,h]` | decodes a QR (jsqr), optional crop | 1 if none |
 | snd.js | `node snd.js <deck.html> <out.json>` | sound log, the sacred slide's silence, master peak, flush | 1 on failure |
 | tool.js | `node tool.js <deck.html> <outdir>` | presenter toolkit end to end | 1 on failure |
-| sv.js | `node sv.js <deck.html> <outdir>` | speaker view: panel toggles, sizing, running script, notes editing | 1 on failure |
+| sv.js | `node sv.js <deck.html> <outdir>` | speaker view: panel toggles, sizing, running script, notes editing, jumping to a slide | 1 on failure |
 | hud.js | `node hud.js <deck.html> <outdir>` | the HUD (buttons and order), timing panel, help, slide list, voice cue advance | 1 on failure |
 | notes.js | `node notes.js <deck.html> <outdir>` | the notes lower third: ≤150 px, current slide only, next 2 lines, next cue, glide, A−/A+, drag height | 1 on failure |
 | ed.js | `node ed.js <deck.html> <outdir>` | the editor: select inside, side width, corner resize, nudge, Delete hides, undo/redo, Size %, Save labels, no plug-ins unless supplied | 1 on failure |
@@ -103,6 +103,9 @@ slide 3 with builds.
 6. Edit notes: one box per build, focused; arrow keys type; Cmd/Ctrl+Enter saves into the slide's `.notes` and the edit state
    with the builds kept; Esc cancels; changing slide mid-edit saves; `buildDoc()` carries the edit; it survives a reload.
 7. On the last slide the Next preview is the end card and no later slides remain in the script.
+8. Jumping: double-clicking another slide's script goes there; double-clicking `n/N` takes a number (Enter goes; Esc or clicking
+   away cancels); dragging `n/N` flips through in the speaker view and moves the deck on release (Esc cancels; holding at the
+   window's edge keeps flipping).
 
 ## save.js
 

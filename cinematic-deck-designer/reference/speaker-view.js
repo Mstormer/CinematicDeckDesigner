@@ -19,6 +19,9 @@
                        → / space / Enter / PgDn and ← / PgUp / Backspace move, B and . blank, V voice, M sound through
                        blank(), voice(), sound())
      cueFromDblclick(win, e)   double-click a word in the notes to add or drop a cue (optional)
+     go(i)             jump to slide i (optional; deck-ui.js supplies it, so a deck using both modules needs nothing). With it,
+                       double-clicking another slide's script jumps there, double-clicking n/N takes a slide number, and
+                       dragging n/N left or right flips through the slides in this window, moving the deck on release
      setNotes(sid, html)       store edited notes for slide sid (the deck's edit state, so Save writes them into the file)
      refresh()         the deck's own update; it calls speaker.sync()
      toast(msg, ms)    a message on the main screen (only used when the browser blocks the window)
@@ -35,6 +38,9 @@ function makeSpeaker(A) {
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const slides = A.slides, N = slides.length, title = s => s.dataset.title || '';
   const open = () => !!(w && !w.closed && w.document.getElementById('sv'));
+  let uiGo = null, scrub = null, edgeT = 0;   // scrub: a drag on the slide count in progress
+  const goFn = () => A.go || uiGo;
+  const jump = i => { const go = goFn(); if (go && i >= 0 && i < N && i !== A.cur()) go(i); };
   const CSS = `:root{color-scheme:dark}body{margin:0;background:#0B0B0B;color:#F2F2F2;font:400 18px/1.55 "Mona Sans",system-ui,sans-serif}
 #sv{display:flex;flex-direction:column;height:100vh}
 header{display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:1px solid rgba(255,255,255,.12);background:#141414}
@@ -64,7 +70,10 @@ body.ednotes #nt .cur-s .seg{outline:1px dashed rgba(246,188,78,.45);outline-off
 #sv>header #ti{font-size:16px;min-width:60px;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#sv>header .n{font-size:14px;white-space:nowrap;flex:none}#sv>header .sp{flex:1 1 8px}
 #sv>header button{font-size:13px;padding:4px 9px;border-radius:7px;flex:none}#sv>header button.nav{font-size:16px;padding:2px 12px}#sv>header .clkb{background:none;border-color:transparent;padding:2px 4px}#sv>header .clk{font-size:16px;white-space:nowrap}#sv>header .tipt:empty{display:none}#sv>header .tipt{max-width:260px;font-size:11px}#lay{padding:3px 6px}#lay svg{width:17px;height:17px}#sv>#main{order:1}#left>#nt{order:1;min-height:0}#left{overflow:hidden;min-height:0}#pvs{position:relative;z-index:1}#left>#nx,#left>#st,#left>#tip{flex:none}#left>#nx{order:2;border-bottom:0;border-top:1px solid rgba(255,255,255,.14)}#left>#st{order:3;border-bottom:0;border-top:1px solid rgba(255,255,255,.08)}#left>#tip{order:4}body.lay-v #pvs{width:auto!important;height:var(--ph,300px);border-left:0;border-top:1px solid rgba(255,255,255,.1);display:flex;gap:16px;align-items:flex-start}
 body.lay-v #spl{width:auto;height:7px;cursor:row-resize}body.lay-v .now-p[style],body.lay-v .next-p[style]{width:min(calc(50% - 8px),calc((var(--ph,300px) - 44px) * 16 / 9))!important}body.lay-v .now-p,body.lay-v .next-p{flex:none;resize:none;width:min(calc(50% - 8px),calc((var(--ph,300px) - 44px) * 16 / 9))}body.lay-v.no-now .next-p,body.lay-v.no-next .now-p{width:min(100%,calc((var(--ph,300px) - 44px) * 16 / 9))}
-body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.lay-v.dragging,body.lay-v.dragging *{cursor:row-resize!important}body.dragging iframe{pointer-events:none}`;
+body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.lay-v.dragging,body.lay-v.dragging *{cursor:row-resize!important}body.dragging iframe{pointer-events:none}
+#sv>header #ti.jumps{cursor:ew-resize;touch-action:none;user-select:none;-webkit-user-select:none}#sv>header #ti[hidden]{display:none}
+#jn{width:3.4em;flex:none;font-family:inherit;font-weight:700;font-size:16px;line-height:1.2;color:#F6BC4E;background:#0B0B0B;border:1px solid #F6BC4E;border-radius:7px;padding:3px 6px}#jn[hidden]{display:none}
+#nt.jumps{touch-action:manipulation}#nt.jumps .old .slt,#nt.jumps .fut .slt{cursor:pointer}body.scrubbing,body.scrubbing *{cursor:ew-resize!important;user-select:none;-webkit-user-select:none}#tt{z-index:5}#tt.on.hold{transition:none}`;
   const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   // static slide previews: a copy of the slide's text and layout (and, if the deck can take one, a still of the live screen once it settles)
   let pvKey = '', pvSnapT, deckCSS = null;
@@ -83,7 +92,7 @@ body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.
   }
   function previews() {
     const cur = A.cur(), step = A.step();
-    if (!open() || cur < 0) return; const d = w.document, s = slides[cur], key = cur + ':' + step; if (key === pvKey) return; pvKey = key;
+    if (!open() || cur < 0 || scrub && scrub.on) return; const d = w.document, s = slides[cur], key = cur + ':' + step; if (key === pvKey) return; pvKey = key;
     paint(d.getElementById('pnow'), cur, step, null);
     const more = step < A.maxStep(s), ni = more ? cur : cur + 1, ns = slides[ni];
     d.getElementById('pnl').innerHTML = more ? 'Next · <b>build on this slide</b>' : ns ? `Next slide · <b>${esc(title(ns))}</b>` : 'Next';
@@ -150,8 +159,53 @@ body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.
     edSid = null; d.body.classList.remove('ednotes'); d.getElementById('ednb').hidden = false; d.getElementById('edns').hidden = true; d.getElementById('ednc').hidden = true;
     d.getElementById('tipt').textContent = '';
     if (html !== null) { A.setNotes(sid, html); api.toast('Notes saved. They stay in this browser; use Save in the editor (E) to write them into the file.'); } A.refresh(); }
+  // ---------- jumping: another slide's script (double-click), the slide count (double-click to type, drag to flip through) ----------
+  function dbl(e) {
+    if (edSid) return;
+    const sec = e.target.closest && e.target.closest('[data-i]');
+    if (goFn() && sec && +sec.dataset.i !== A.cur() && !e.target.closest('button,[data-lvq],[data-lvact]')) { try { w.getSelection().removeAllRanges(); } catch (er) {} jump(+sec.dataset.i); return; }
+    if (A.cueFromDblclick) A.cueFromDblclick(w, e);
+  }
+  function typeNumber() {
+    if (!goFn() || A.cur() < 0) return; const d = w.document, ti = d.getElementById('ti'), jn = d.getElementById('jn');
+    try { w.getSelection().removeAllRanges(); } catch (er) {}
+    jn.value = String(A.cur() + 1); jn.dataset.was = jn.value; ti.hidden = true; jn.hidden = false; jn.focus(); jn.select();
+  }
+  function endNumber(use) {
+    const d = w.document, ti = d.getElementById('ti'), jn = d.getElementById('jn'); if (jn.hidden) return;
+    const v = jn.value.trim(), changed = v !== jn.dataset.was; jn.hidden = true; ti.hidden = false;
+    if (use && changed && /^\d+$/.test(v)) jump(Math.min(N, Math.max(1, +v)) - 1);
+  }
+  function scrubShow(i) {
+    const d = w.document; scrub.i = i; d.getElementById('ti').textContent = `${i + 1}/${N}`;
+    const t = d.getElementById('tt'); clearTimeout(t._h); t.textContent = `${i + 1}. ${title(slides[i])}${i === A.cur() ? ' (on screen)' : ' · release to go'}`; t.classList.add('on', 'hold');
+    if (svp.now && svp.lay !== 'off') { clearTimeout(pvSnapT); pvKey = 'scrub'; paint(d.getElementById('pnow'), i, A.maxStep(slides[i]), null); }
+  }
+  const scrubMove = d => { if (!scrub) return; const i = Math.min(N - 1, Math.max(0, scrub.from + Math.round((scrub.x - scrub.x0) / 10) + scrub.extra)); if (i !== scrub.i) scrubShow(i); };
+  // at the window's edge there is nowhere left to drag, so holding there keeps flipping
+  function scrubEdge() { if (!scrub || !scrub.on) return; const dir = scrub.x <= 8 ? -1 : scrub.x >= w.innerWidth - 8 ? 1 : 0;
+    if (dir && scrub.i + dir >= 0 && scrub.i + dir < N) { scrub.extra += dir; scrubMove(); } }
+  function endScrub(use) {
+    if (!scrub) return; const { on, i } = scrub; scrub = null; w.clearInterval(edgeT); if (!on || !open()) return;
+    const d = w.document; d.body.classList.remove('scrubbing'); d.getElementById('tt').classList.remove('on', 'hold'); pvKey = '';
+    if (use) jump(i); api.sync();
+  }
+  function wireCount(d) {
+    const ti = d.getElementById('ti'), jn = d.getElementById('jn');
+    ti.addEventListener('dblclick', typeNumber);
+    jn.addEventListener('keydown', e => { if (e.key === 'PageDown' || e.key === 'PageUp') { endNumber(false); return; }   // the clicker still drives the deck
+      e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); endNumber(true); } else if (e.key === 'Escape') { e.preventDefault(); endNumber(false); } });
+    jn.addEventListener('blur', () => endNumber(w.matchMedia('(pointer: coarse)').matches));   // a stray click cancels; a phone's Done commits
+    ti.addEventListener('pointerdown', e => { if (!goFn() || A.cur() < 0 || e.button) return; ti.setPointerCapture(e.pointerId); scrub = { x0: e.clientX, x: e.clientX, from: A.cur(), i: A.cur(), extra: 0, on: false }; });
+    ti.addEventListener('pointermove', e => { if (!scrub) return; scrub.x = e.clientX;
+      if (!scrub.on) { if (Math.abs(scrub.x - scrub.x0) < 6) return; scrub.on = true; d.body.classList.add('scrubbing'); edgeT = w.setInterval(scrubEdge, 110); }
+      scrubMove(); });
+    ti.addEventListener('pointerup', () => endScrub(true));
+    ti.addEventListener('pointercancel', () => endScrub(false));
+  }
   function keys(e) { // the clicker may send keys to this window: pass them to the deck
     const k = e.key;
+    if (scrub && k === 'Escape') { e.preventDefault(); endScrub(false); return; }
     if (edSid && e.target.isContentEditable) { if (k === 'Escape') { e.preventDefault(); endEd(false); } else if (k === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); endEd(true); } return; }
     if (A.key) { A.key(e); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -166,9 +220,9 @@ body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.
     if (!w) { A.toast('The browser blocked the speaker window. Allow pop-ups for this file, then press S again.', 7000); return; }
     if (!w.document.getElementById('pvs')) {
       edSid = null;
-      w.document.open(); w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Speaker view · ${esc(document.title)}</title><style>${CSS}</style></head><body><div id="sv"><header><b id="ti"></b><span class="n" id="nm"></span><span class="tgs"><button class="tg" data-k="notes" title="Show or hide the notes. Double-click a word in the notes to make it a cue (or drop one).">Notes</button><button class="tg" data-k="now">Now</button><button class="tg" data-k="next">Next</button><button class="fs" id="fsm" title="Smaller notes">A−</button><button class="fs" id="fsp" title="Larger notes">A+</button><button class="fs" id="lay" title="Previews">▦</button><button class="fs" id="szr" title="Reset panel sizes">Reset sizes</button><button class="fs" id="ednb" title="Edit the script for this slide. Tip: double-click a word in the notes to make it a cue (or drop one).">Edit notes</button><button class="fs save" id="edns" hidden>Save notes</button><button class="fs" id="ednc" hidden>Cancel</button><span id="tipt" class="tipt"></span></span><span class="sp"></span><button id="pv" class="nav" title="Back">←</button><button id="nxb" class="nav" title="Next">→</button><button id="rs" class="clkb" title="Talk timer (click to restart)"><span class="clk el" id="el">0:00</span></button><span class="clk" id="ck"></span></header><div id="main"><div id="left"><div id="nx"></div><div id="st"></div><div id="nt"></div></div><div id="spl" title="Drag to size the previews"></div><aside id="pvs"><div class="now-p"><div class="pl">On screen now</div><iframe id="pnow" title="Current slide"></iframe></div><div class="next-p"><div class="pl" id="pnl">Next</div><iframe id="pnext" title="Next"></iframe></div></aside></div><div id="tt"></div></div></body></html>`); w.document.close();
+      w.document.open(); w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Speaker view · ${esc(document.title)}</title><style>${CSS}</style></head><body><div id="sv"><header><b id="ti"></b><input id="jn" type="text" inputmode="numeric" autocomplete="off" aria-label="Go to slide number" hidden><span class="n" id="nm"></span><span class="tgs"><button class="tg" data-k="notes" title="Show or hide the notes. Double-click a word in the notes to make it a cue (or drop one).">Notes</button><button class="tg" data-k="now">Now</button><button class="tg" data-k="next">Next</button><button class="fs" id="fsm" title="Smaller notes">A−</button><button class="fs" id="fsp" title="Larger notes">A+</button><button class="fs" id="lay" title="Previews">▦</button><button class="fs" id="szr" title="Reset panel sizes">Reset sizes</button><button class="fs" id="ednb" title="Edit the script for this slide. Tip: double-click a word in the notes to make it a cue (or drop one).">Edit notes</button><button class="fs save" id="edns" hidden>Save notes</button><button class="fs" id="ednc" hidden>Cancel</button><span id="tipt" class="tipt"></span></span><span class="sp"></span><button id="pv" class="nav" title="Back">←</button><button id="nxb" class="nav" title="Next">→</button><button id="rs" class="clkb" title="Talk timer (click to restart)"><span class="clk el" id="el">0:00</span></button><span class="clk" id="ck"></span></header><div id="main"><div id="left"><div id="nx"></div><div id="st"></div><div id="nt"></div></div><div id="spl" title="Drag to size the previews"></div><aside id="pvs"><div class="now-p"><div class="pl">On screen now</div><iframe id="pnow" title="Current slide"></iframe></div><div class="next-p"><div class="pl" id="pnl">Next</div><iframe id="pnext" title="Next"></iframe></div></aside></div><div id="tt"></div></div></body></html>`); w.document.close();
       const d = w.document;
-      d.getElementById('nt').addEventListener('dblclick', e => { if (!edSid && A.cueFromDblclick) A.cueFromDblclick(w, e); });
+      d.getElementById('nt').addEventListener('dblclick', dbl); scrub = null; wireCount(d);
       d.getElementById('ednb').onclick = () => startEd(); d.getElementById('edns').onclick = () => endEd(true); d.getElementById('ednc').onclick = () => endEd(false); d.getElementById('pv').onclick = () => A.prev(); d.getElementById('nxb').onclick = () => A.next(); d.getElementById('rs').onclick = () => { t0 = Date.now(); };
       d.addEventListener('keydown', keys);
       d.querySelectorAll('button.tg').forEach(b => b.onclick = () => { const k = b.dataset.k; svp[k] = !svp[k]; saveSvp(); applySvp(); });
@@ -202,10 +256,11 @@ body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.
     toggle() { if (open()) { w.close(); w = null; } else make(); },
     get win() { return open() ? w : null; },
     set voiceAt(v) { voiceAt = v; },
+    useGo(fn) { uiGo = fn; },   // deck-ui.js hands over its jump, so decks need no new adapter entry
     toast(m) { if (!open()) return; const t = w.document.getElementById('tt'); if (!t) return; t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 4200); },
-    sync() { if (!open()) return; const cur = A.cur(); if (cur < 0) return; const s = slides[cur], d = w.document; d.getElementById('ti').textContent = `${cur + 1}/${N}`; d.getElementById('ti').title = title(s); d.getElementById('nm').textContent = ''; if (edSid) { if (edSid === s.id) { previews(); return; } endEd(true); return; }
+    sync() { if (!open()) return; const cur = A.cur(); if (cur < 0) return; const s = slides[cur], d = w.document; const ti = d.getElementById('ti'), can = !!goFn(); if (!(scrub && scrub.on)) ti.textContent = `${cur + 1}/${N}`; ti.classList.toggle('jumps', can); ti.title = title(s) + (can ? ' (double-click to type a slide number, drag to flip through)' : ''); d.getElementById('nt').classList.toggle('jumps', can); d.getElementById('nm').textContent = ''; if (edSid) { if (edSid === s.id) { previews(); return; } endEd(true); return; }
       const nt = d.getElementById('nt'), keep = nt.scrollTop;
-      nt.innerHTML = slides.map((x, i) => `<div class="${i === cur ? 'cur-s' : i < cur ? 'old' : 'fut'}">${sTitle(x, i)}${bulSlide(x, i)}</div>`).join('');
+      nt.innerHTML = slides.map((x, i) => `<div class="${i === cur ? 'cur-s' : i < cur ? 'old' : 'fut'}" data-i="${i}">${sTitle(x, i)}${bulSlide(x, i)}</div>`).join('');
       nt.scrollTop = keep; flow(true); previews(); },
     // bits: status phrases; nx: the next build's and next slide's opening lines (.pvl label + .pv quote, cue words in <q>);
     // held: dim the box while a cue just fired; hear: a one-line "Heard:" transcript while voice listens (the box shows only then)
