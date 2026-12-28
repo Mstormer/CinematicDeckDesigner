@@ -80,7 +80,7 @@ body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.
   const PVCSS = `html,body{margin:0;height:100%;overflow:hidden;background:var(--bg,#0B0B0B)}#ps{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}#ps>img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s}#ps>img.on{opacity:1}#ps .slide{transition:none!important}#ps *,#ps *::before,#ps *::after{animation-delay:-60s!important;animation-iteration-count:1!important;transition:none!important}#ps .caret,#ps .notes{display:none!important}#ps .ch{opacity:1!important}`;
   function pvDoc(f) { const d = f.contentDocument; if (d.getElementById('ps')) return d;
     deckCSS = deckCSS || [...document.querySelectorAll('style')].map(s => s.textContent).join('\n');
-    d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>${deckCSS}</style><style>${PVCSS}</style></head><body>${A.previewHTML || ''}<div id="ps"><img alt=""><div id="sl"></div></div></body></html>`); d.close(); fitPv(f); return d; }
+    d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><style>${deckCSS}</style><style>${PVCSS}</style></head><body>${A.previewHTML || ''}<div id="ps"><img alt=""><div id="sl"></div></div></body></html>`); d.close(); d.addEventListener('keydown', keys); fitPv(f); return d; }   // Safari can leave the keyboard in a preview: arrows still drive the deck
   function fitPv(f) { if (!f) return; const d = f.contentDocument, ps = d && d.getElementById('ps'); if (ps) ps.style.transform = `scale(${f.clientWidth / 1920})`; }
   function paint(f, i, upTo, img) {
     const d = pvDoc(f), sl = d.getElementById('sl'), im = d.querySelector('#ps>img'), slide = slides[i];

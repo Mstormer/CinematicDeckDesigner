@@ -177,12 +177,12 @@ body.edit{cursor:auto}body.edit [data-e]{cursor:move}body.edit [contenteditable=
   const posOf = t => { if (!isEl(t)) return t.pos(); const m = rec(t); return { x: +(m && m.x) || 0, y: +(m && m.y) || 0 }; };
   const sizeOf = t => isEl(t) ? (+(rec(t) || {}).s || 1) : (+t.size() || 1);
   function setPos(t, x, y) { x = Math.round(x); y = Math.round(y); if (!isEl(t)) t.setPos(x, y); else { const e = rec(t, true); e.x = x; e.y = y; A.apply(t); } drawSel(); props(); }
-  function setScale(t, v, anchor) {
+  function setScale(t, v, anchor, mid) {   // mid (Option/Alt held): the centre stays put
     v = Math.round(clamp(v, .1, 5) * 1000) / 1000;
     if (!isEl(t)) { t.setSize(v); drawSel(); props(); return; }
     // the top left stays put while it grows or shrinks
     const before = anchor || rectOf(t), e = rec(t, true); e.s = v; A.apply(t);
-    const after = rectOf(t); e.x = Math.round((+e.x || 0) + before.x - after.x); e.y = Math.round((+e.y || 0) + before.y - after.y); A.apply(t);
+    const after = rectOf(t), h = mid ? .5 : 0; e.x = Math.round((+e.x || 0) + before.x + before.w * h - after.x - after.w * h); e.y = Math.round((+e.y || 0) + before.y + before.h * h - after.y - after.h * h); A.apply(t);
     drawSel(); props();
   }
   function bumpSize(d) { if (!sel) return; setScale(sel, Math.round((sizeOf(sel) + d) * 20) / 20); commit(); }
@@ -215,8 +215,8 @@ body.edit{cursor:auto}body.edit [data-e]{cursor:move}body.edit [contenteditable=
     if (drag.h) {
       const [px, py] = toStage(e.clientX, e.clientY), r0 = drag.r0;
       if (!isEl(drag.target)) { if (drag.h !== 's') return; const cx = r0.x + r0.w / 2, cy = r0.y + r0.h / 2, d0 = Math.hypot(drag.p0[0] - cx, drag.p0[1] - cy) || 1; setScale(drag.target, drag.s0 * Math.hypot(px - cx, py - cy) / d0); }
-      else if (drag.h === 's') setScale(drag.target, drag.s0 * Math.max(.05, (px - r0.x) / Math.max(10, r0.w)), r0);
-      else if (drag.h === 'w') { const ee = rec(drag.target, true); ee.w = Math.round(clamp((px - r0.x) / drag.s0, 40, 4000)); A.apply(drag.target); drawSel(); props(); }
+      else if (drag.h === 's') setScale(drag.target, drag.s0 * Math.max(.05, e.altKey ? (px - r0.x - r0.w / 2) / Math.max(5, r0.w / 2) : (px - r0.x) / Math.max(10, r0.w)), r0, e.altKey);
+      else if (drag.h === 'w') { const ee = rec(drag.target, true); if (drag.x0w === undefined) drag.x0w = +ee.x || 0; ee.x = drag.x0w; ee.w = Math.round(clamp((e.altKey ? 2 * (px - r0.x - r0.w / 2) : px - r0.x) / drag.s0, 40, 4000)); A.apply(drag.target); if (e.altKey) { const a = rectOf(drag.target); ee.x = Math.round(drag.x0w + r0.x + r0.w / 2 - a.x - a.w / 2); A.apply(drag.target); } drawSel(); props(); }
       return;
     }
     if (!drag.target) return;
