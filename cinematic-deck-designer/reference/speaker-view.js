@@ -236,13 +236,15 @@ body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.
       spl.addEventListener('pointermove', e => { if (!spl.classList.contains('drag')) return;
         const m = d.getElementById('main').getBoundingClientRect();
         if (svp.lay === 'b' || svp.lay === 't') { const v = svp.lay === 'b' ? m.bottom - e.clientY : e.clientY - m.top; svp.ph = Math.round(Math.min(m.height - 120, Math.max(140, v))); d.body.style.setProperty('--ph', svp.ph + 'px'); return; }
-        const v = svp.lay === 'l' ? e.clientX - m.left : m.right - e.clientX; svp.pw = Math.round(Math.min(m.width - 90, Math.max(200, v))); pvs.style.width = svp.pw + 'px'; });
+        const v = svp.lay === 'l' ? e.clientX - m.left : m.right - e.clientX; svp.pw = Math.round(Math.min(m.width - 90, Math.max(200, v))); pvs.style.width = svp.pw + 'px';
+        if (svp.nw || svp.xw) { svp.nw = svp.xw = 0; } d.querySelectorAll('.now-p,.next-p').forEach(x => { x.style.width = ''; }); });
       spl.addEventListener('pointerup', () => { spl.classList.remove('drag'); d.body.classList.remove('dragging'); saveSvp(); fitPv(d.getElementById('pnow')); fitPv(d.getElementById('pnext')); });
       const sizeT = {};
       [d.querySelector('.now-p'), d.querySelector('.next-p')].forEach(x => (new w.ResizeObserver(() => fitPv(x.querySelector('iframe')))).observe(x));
-      d.querySelectorAll('.now-p,.next-p').forEach(x => x.addEventListener('mousedown', () => { if (svp.lay === 'r' || svp.lay === 'l') x.style.width = x.offsetWidth + 'px'; }));
-      d.querySelectorAll('.now-p,.next-p').forEach(x => (new w.ResizeObserver(() => { const k = x.classList.contains('now-p') ? 'nw' : 'xw'; if (!x.style.width) return; clearTimeout(sizeT[k]); sizeT[k] = setTimeout(() => { svp[k] = x.offsetWidth; saveSvp(); }, 300); })).observe(x));
+      d.querySelectorAll('.now-p,.next-p').forEach(x => x.addEventListener('mousedown', e => { const r = x.getBoundingClientRect(); if ((svp.lay === 'r' || svp.lay === 'l') && e.clientX > r.right - 22 && e.clientY > r.bottom - 22) x.style.width = x.offsetWidth + 'px'; }));
+      d.querySelectorAll('.now-p,.next-p').forEach(x => (new w.ResizeObserver(() => { if (!x.style.width) return; const o = d.querySelector(x.classList.contains('now-p') ? '.next-p' : '.now-p'); if (o.style.width !== x.style.width) o.style.width = x.style.width; clearTimeout(sizeT.pv); sizeT.pv = setTimeout(() => { svp.nw = svp.xw = x.offsetWidth; saveSvp(); }, 300); })).observe(x));
       if (svp.pw) pvs.style.width = svp.pw + 'px';
+      if (svp.nw !== svp.xw) svp.nw = svp.xw = 0;
       if (svp.nw) d.querySelector('.now-p').style.width = svp.nw + 'px'; if (svp.xw) d.querySelector('.next-p').style.width = svp.xw + 'px';
       applySvp();
       pvKey = ''; w.addEventListener('resize', () => { fitPv(d.getElementById('pnow')); fitPv(d.getElementById('pnext')); });
