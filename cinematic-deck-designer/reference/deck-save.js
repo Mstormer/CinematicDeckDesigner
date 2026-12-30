@@ -52,5 +52,10 @@ function makeSaver(A) {
       A.rebase(payload.stamp); A.status('Saved a copy to your downloads.', 'ok');
     } finally { saving = false; }
   }
-  return { save, saveAs, label: () => window.showSaveFilePicker ? (fileHandle ? `Save to ${fileHandle.name}` : 'Save') : 'Save a copy (downloads)', get handle() { return fileHandle; } };
+  /* a copy for the people who watched: slides only, left and right only (needs deck-audience.js pasted beside this) */
+  function audience() {
+    try { const html = makeAudienceHTML(A.buildDoc(A.payloadNow())); download(html, ownName().replace(/\.html?$/i, '') + ' - Audience.html'); A.status('Audience copy (no notes, left and right only) went to your downloads.', 'ok'); }
+    catch (e) { A.status(e.message, 'warn'); }
+  }
+  return { save, saveAs, audience: typeof makeAudienceHTML === 'function' ? audience : null, label: () => window.showSaveFilePicker ? (fileHandle ? `Save to ${fileHandle.name}` : 'Save') : 'Save a copy (downloads)', get handle() { return fileHandle; } };
 }

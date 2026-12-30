@@ -102,8 +102,60 @@ body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.
       Promise.race([A.snap(), new Promise(r => setTimeout(() => r(null), 2000))]).then(url => { if (url && open() && pvKey === key) { const f = w.document.getElementById('pnow'); paint(f, cur, step); const im = pvDoc(f).querySelector('#ps>img'); im.src = url; im.classList.add('on'); } }).catch(() => {}).finally(() => { if (open() && pvKey === key) pvSnapT = setTimeout(shoot, 2500); }); };
     pvSnapT = setTimeout(shoot, 1200);
   }
+  // Live: mirror the main screen in the "Now" preview, about ten times a second (off unless ticked: it costs processor time)
+  let lvT = 0, lvProbe = null;
+  const lvOn = () => svp.live && svp.now && svp.lay !== 'off' && !(scrub && scrub.on) && A.cur() >= 0;
+  function liveFrame() {
+    const f = w.document.getElementById('pnow'), d = pvDoc(f), ps = d.getElementById('ps'), sl = d.getElementById('sl'), cur = A.cur(), s = slides[cur], p = s && s.parentElement;
+    if (!s || !p || !p.offsetWidth) return;
+    const pr = p.getBoundingClientRect(), k = pr.width / p.offsetWidth, ox = pr.left + s.offsetLeft * k, oy = pr.top + s.offsetTop * k, key = cur + ':' + A.step();
+    if (!k) return;
+    // the drawn layers (particles, charts on canvas), behind the text
+    lvProbe = lvProbe || Object.assign(document.createElement('canvas'), { width: 32, height: 18 });
+    const probe = lvProbe.getContext('2d', { willReadFrequently: true });
+    [...document.querySelectorAll('canvas')].filter(c => { const q = c.getBoundingClientRect(); return c.width && q.width > innerWidth / 2 && q.height > innerHeight / 2; }).forEach((c, i) => {
+      let m = ps.querySelector(`canvas[data-lv="${i}"]`);
+      if (!m) { m = d.createElement('canvas'); m.dataset.lv = i; m.style.position = 'absolute'; ps.insertBefore(m, sl); }
+      const q = c.getBoundingClientRect(), W = Math.round(Math.min(960, q.width)), H = Math.round(W * q.height / q.width);
+      Object.assign(m.style, { left: (q.left - ox) / k + 'px', top: (q.top - oy) / k + 'px', width: q.width / k + 'px', height: q.height / k + 'px', opacity: getComputedStyle(c).opacity });
+      probe.clearRect(0, 0, 32, 18); probe.drawImage(c, 0, 0, 32, 18);
+      const blank = !probe.getImageData(0, 0, 32, 18).data.some((v, j) => j % 4 === 3 && v);
+      if (blank && m.dataset.key === key) return;   // a still picture that was not redrawn this frame: keep the last one
+      if (m.width !== W || m.height !== H) { m.width = W; m.height = H; }
+      const g = m.getContext('2d'); g.clearRect(0, 0, W, H); g.drawImage(c, 0, 0, W, H); m.dataset.key = blank ? '' : key;
+    });
+    // the slide itself, with whatever is part-way through moving
+    const c = d.importNode(s, true); c.classList.add('on');
+    const moving = s.getAnimations ? new Set(s.getAnimations({ subtree: true }).map(a => a.effect && !a.effect.pseudoElement && a.effect.target)) : new Set();
+    const from = [s, ...s.querySelectorAll('*')], to = [c, ...c.querySelectorAll('*')];
+    moving.forEach(t => { const i = from.indexOf(t); if (i < 0 || !to[i]) return; const cs = getComputedStyle(t);
+      ['opacity', 'transform', 'translate', 'scale', 'clip-path', 'stroke-dashoffset', 'width', 'height'].forEach(n => to[i].style.setProperty(n, cs.getPropertyValue(n), 'important')); });
+    let old = sl.querySelector('.slide');
+    if (!old) { if (A.paint) A.paint(d, sl, cur, A.step()); old = sl.querySelector('.slide'); }
+    if (old) old.replaceWith(c); else sl.replaceChildren(c);
+    // the drawn layers sit behind the text, so nothing between them and the slide may be opaque
+    ps.style.background = getComputedStyle(document.body).backgroundColor;
+    c.style.setProperty('background', getComputedStyle(s).background, 'important');
+    for (let e = c.parentElement; e && e !== ps; e = e.parentElement) e.style.setProperty('background', 'transparent', 'important');
+    // what sits over the slides: a blanked screen, join cards, a question on screen
+    let over = ps.querySelector('#lv-over');
+    if (!over) { over = d.createElement('div'); over.id = 'lv-over'; ps.appendChild(over); }
+    over.style.cssText = `position:absolute;left:${-ox / k}px;top:${-oy / k}px;width:${innerWidth}px;height:${innerHeight}px;transform-origin:0 0;transform:scale(${1 / k});pointer-events:none`;
+    over.replaceChildren(...[...document.querySelectorAll('#black,#lv-pj,#lv-dpj,#lv-onq,#lv-scr')].filter(e => { const cs = getComputedStyle(e); return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > .05; })
+      .map(e => { const n = d.importNode(e, true); n.style.opacity = getComputedStyle(e).opacity; return n; }));
+  }
+  function liveLoop() {
+    if (!open()) return; w.clearTimeout(lvT);
+    if (!svp.live) return;
+    let done = false; const again = ms => { if (done || !open()) return; done = true; w.clearTimeout(lvT); lvT = w.setTimeout(liveLoop, ms); };
+    if (!lvOn()) { again(300); return; }
+    // copy inside the main window's next frame, after the deck has drawn, so a WebGL canvas still holds its picture
+    requestAnimationFrame(() => { if (!done && lvOn() && open()) { try { liveFrame(); } catch (e) { console.warn('live preview', e); } } again(90); });
+    w.setTimeout(() => again(90), 600);
+  }
+  function liveOff() { if (!open()) return; const ps = w.document.getElementById('pnow').contentDocument.getElementById('ps'); if (ps) { ps.querySelectorAll('canvas[data-lv],#lv-over').forEach(x => x.remove()); ps.style.background = ''; ps.querySelector('#sl').replaceChildren(); } pvKey = ''; previews(); }
   // which panels show, and the notes size; kept per browser
-  const svp = Object.assign({ cues: true, notes: true, now: true, next: true, fs: 22, lay: 'r', ph: 0, pw: 0, nh: 0, nw: 0, xw: 0 }, (() => { try { return JSON.parse(localStorage.getItem(A.prefsKey) || '{}'); } catch (e) { return {}; } })());
+  const svp = Object.assign({ cues: true, notes: true, now: true, next: true, fs: 22, lay: 'r', ph: 0, pw: 0, nh: 0, nw: 0, xw: 0, live: false }, (() => { try { return JSON.parse(localStorage.getItem(A.prefsKey) || '{}'); } catch (e) { return {}; } })());
   const saveSvp = () => { try { localStorage.setItem(A.prefsKey, JSON.stringify(svp)); } catch (e) {} };
   function applySvp() { if (!open()) return; const d = w.document, b = d.body; ['notes', 'now', 'next'].forEach(k => b.classList.toggle('no-' + k, !svp[k]));
     d.querySelectorAll('button.tg').forEach(x => x.setAttribute('aria-pressed', String(!!svp[x.dataset.k]))); d.getElementById('nt').style.setProperty('--fs', svp.fs + 'px');
@@ -220,7 +272,7 @@ body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.
     if (!w) { A.toast('The browser blocked the speaker window. Allow pop-ups for this file, then press S again.', 7000); return; }
     if (!w.document.getElementById('pvs')) {
       edSid = null;
-      w.document.open(); w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Speaker view · ${esc(document.title)}</title><style>${CSS}</style></head><body><div id="sv"><header><b id="ti"></b><input id="jn" type="text" inputmode="numeric" autocomplete="off" aria-label="Go to slide number" hidden><span class="n" id="nm"></span><span class="tgs"><button class="tg" data-k="notes" title="Show or hide the notes. Double-click a word in the notes to make it a cue (or drop one).">Notes</button><button class="tg" data-k="now">Now</button><button class="tg" data-k="next">Next</button><button class="fs" id="fsm" title="Smaller notes">A−</button><button class="fs" id="fsp" title="Larger notes">A+</button><button class="fs" id="lay" title="Previews">▦</button><button class="fs" id="szr" title="Reset panel sizes">Reset sizes</button><button class="fs" id="ednb" title="Edit the script for this slide. Tip: double-click a word in the notes to make it a cue (or drop one).">Edit notes</button><button class="fs save" id="edns" hidden>Save notes</button><button class="fs" id="ednc" hidden>Cancel</button><span id="tipt" class="tipt"></span></span><span class="sp"></span><button id="pv" class="nav" title="Back">←</button><button id="nxb" class="nav" title="Next">→</button><button id="rs" class="clkb" title="Talk timer (click to restart)"><span class="clk el" id="el">0:00</span></button><span class="clk" id="ck"></span></header><div id="main"><div id="left"><div id="nx"></div><div id="st"></div><div id="nt"></div></div><div id="spl" title="Drag to size the previews"></div><aside id="pvs"><div class="now-p"><div class="pl">On screen now</div><iframe id="pnow" title="Current slide"></iframe></div><div class="next-p"><div class="pl" id="pnl">Next</div><iframe id="pnext" title="Next"></iframe></div></aside></div><div id="tt"></div></div></body></html>`); w.document.close();
+      w.document.open(); w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Speaker view · ${esc(document.title)}</title><style>${CSS}</style></head><body><div id="sv"><header><b id="ti"></b><input id="jn" type="text" inputmode="numeric" autocomplete="off" aria-label="Go to slide number" hidden><span class="n" id="nm"></span><span class="tgs"><button class="tg" data-k="notes" title="Show or hide the notes. Double-click a word in the notes to make it a cue (or drop one).">Notes</button><button class="tg" data-k="now">Now</button><button class="tg" data-k="next">Next</button><button class="fs" id="fsm" title="Smaller notes">A−</button><button class="fs" id="fsp" title="Larger notes">A+</button><button class="fs" id="lay" title="Previews">▦</button><button class="fs" id="szr" title="Reset panel sizes">Reset sizes</button><button class="fs" id="ednb" title="Edit the script for this slide. Tip: double-click a word in the notes to make it a cue (or drop one).">Edit notes</button><button class="fs save" id="edns" hidden>Save notes</button><button class="fs" id="ednc" hidden>Cancel</button><label style="display:inline-flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap;cursor:pointer;flex:none" title="Show the Now preview moving, like the main screen (uses more processor)"><input type="checkbox" id="lvc" style="accent-color:#F6BC4E;margin:0">Live</label><span id="tipt" class="tipt"></span></span><span class="sp"></span><button id="pv" class="nav" title="Back">←</button><button id="nxb" class="nav" title="Next">→</button><button id="rs" class="clkb" title="Talk timer (click to restart)"><span class="clk el" id="el">0:00</span></button><span class="clk" id="ck"></span></header><div id="main"><div id="left"><div id="nx"></div><div id="st"></div><div id="nt"></div></div><div id="spl" title="Drag to size the previews"></div><aside id="pvs"><div class="now-p"><div class="pl">On screen now</div><iframe id="pnow" title="Current slide"></iframe></div><div class="next-p"><div class="pl" id="pnl">Next</div><iframe id="pnext" title="Next"></iframe></div></aside></div><div id="tt"></div></div></body></html>`); w.document.close();
       const d = w.document;
       d.getElementById('nt').addEventListener('dblclick', dbl); scrub = null; wireCount(d);
       d.getElementById('ednb').onclick = () => startEd(); d.getElementById('edns').onclick = () => endEd(true); d.getElementById('ednc').onclick = () => endEd(false); d.getElementById('pv').onclick = () => A.prev(); d.getElementById('nxb').onclick = () => A.next(); d.getElementById('rs').onclick = () => { t0 = Date.now(); };
@@ -230,6 +282,7 @@ body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.
       d.getElementById('lay').onclick = () => { const order = ['r', 'b', 'l', 't', 'off']; svp.lay = order[(order.indexOf(svp.lay) + 1) % order.length]; d.querySelectorAll('.now-p,.next-p').forEach(x => x.style.width = ''); svp.nw = svp.xw = 0; saveSvp(); applySvp(); };
       d.getElementById('szr').onclick = () => { Object.assign(svp, { ph: 0, pw: 0, nh: 0, nw: 0, xw: 0 }); saveSvp(); ['#pvs', '#nx', '.now-p', '.next-p'].forEach(q => { const x = d.querySelector(q); x.style.width = ''; x.style.height = ''; }); applySvp(); };
       d.getElementById('fsp').onclick = () => { svp.fs = Math.min(48, svp.fs + 2); saveSvp(); applySvp(); };
+      const lvc = d.getElementById('lvc'); lvc.checked = !!svp.live; lvc.onchange = () => { svp.live = lvc.checked; saveSvp(); lvc.blur(); if (svp.live) liveLoop(); else liveOff(); };
       // sizing: drag the bar between script and previews; drag the corner of either preview
       const spl = d.getElementById('spl'), pvs = d.getElementById('pvs');
       spl.addEventListener('pointerdown', e => { e.preventDefault(); spl.setPointerCapture(e.pointerId); spl.classList.add('drag'); d.body.classList.add('dragging'); });
@@ -247,6 +300,7 @@ body.dragging,body.dragging *{user-select:none;cursor:col-resize!important}body.
       if (svp.nw !== svp.xw) svp.nw = svp.xw = 0;
       if (svp.nw) d.querySelector('.now-p').style.width = svp.nw + 'px'; if (svp.xw) d.querySelector('.next-p').style.width = svp.xw + 'px';
       applySvp();
+      liveLoop();
       pvKey = ''; w.addEventListener('resize', () => { fitPv(d.getElementById('pnow')); fitPv(d.getElementById('pnext')); });
       t0 = Date.now();
       const tick = () => { if (!w || w.closed) return; const el = d.getElementById('el'), ck = d.getElementById('ck'); if (el) el.textContent = fmtT((Date.now() - t0) / 1000); if (ck) ck.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };

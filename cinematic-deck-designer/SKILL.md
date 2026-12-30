@@ -15,6 +15,7 @@ One talk, one world. You turn the user's manuscript into a single self-contained
 - `engine-notes.md`: hard-won rules. **Read it before building.**
 - `speaker-view.js`: the speaker view every deck uses, pasted in unchanged (see Stage 5).
 - `deck-save.js`: saving the deck back into its own file, pasted in unchanged (see Stage 5).
+- `deck-audience.js`, `audience-copy.js`: take-home HTML and PDF copies of a built deck, without notes (see Audience copy below).
 - `deck-ui.js`: the presenting controls (HUD, notes lower third, timing panel, help, slides overlay, voice cues, keys), pasted in unchanged. Notes (N) is a lower third no taller than 150 px by default: only the current slide's notes, formatted like the speaker view, the current part at the top with the next two lines at half strength, gliding up as builds advance, and a cue line that always shows the next cue (the next build's, then the next slide's) so the presenter knows what to say; A−/A+ and a drag handle on its top edge resize it, remembered per browser.
 - `deck-editor.js`: the slide editor, pasted in unchanged. Deck-specific controls (a light image's sliders, animation speed) plug in as `sections`/`targets` and show only when the deck supplies them.
 
@@ -163,6 +164,12 @@ Pick typefaces that fit the world, not a house default.
 - Name the file `<Talk title> - <World name>.html`.
 - Never overwrite an existing file; a new version gets a new name. Move superseded files to the Trash only if the user asks, and never delete permanently.
 - Never publish the deck as an Artifact or anywhere else. Give the local path and an `open -a "Google Chrome" "<path>"` command.
+
+### Audience copy (a take-home version without the presenter's things)
+
+For people who watched: `node reference/audience-copy.js "<built deck>.html"` reads a finished deck (never rebuilds or changes it) and writes beside it `<name> - Audience.html` (the animated slides, left and right only, zoom, tappable source links) and `<name> - Audience.pdf` (one page per slide; one page per build on slides that hide or remove text or pictures as they build). `--html` or `--pdf` for one, `--out <dir>`, `--split 4,21|all|none`. The PDF needs Chrome and Playwright (`NODE_PATH` to a `node_modules` that has it). Phone readers should get the PDF.
+
+`reference/deck-audience.js` (`makeAudienceHTML`) does the stripping: notes, cue words, timings, saved edit history, editor, speaker view, voice, saving and live code are removed from the bytes. It works only on decks whose presenter toolkit is the drop-in modules, pasted unchanged (each starts `function makeX(A) {` and ends with the only `}` at the start of a line), and refuses, writing nothing, when it cannot be sure. Keep that shape when building. To put an **Audience copy** button in the deck's editor, paste `deck-audience.js` beside `deck-save.js` (the CLI is still needed for a PDF, or for a deck with video files beside it). Before handing a copy out, open it, step through it and look at the PDF pages of the split slides.
 
 ## Stage 6 · Check it like a director
 

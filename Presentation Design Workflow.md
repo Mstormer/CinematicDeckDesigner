@@ -133,6 +133,7 @@ Presenter toolkit (all built in):
   it remembers the deck's own file and writes straight back; Save as… writes a copy.
 Name the file "<Talk title> - <World name>.html" in the folder I give you. Never overwrite
 an existing file; new versions get new names. Don't publish it anywhere.
+- Offer a take-home copy: `reference/audience-copy.js <deck>` makes an HTML (left and right only) and a PDF with no notes, without rebuilding the deck.
 
 ━━ STAGE 6 · CHECK IT LIKE A DIRECTOR ━━
 Run the deck in headless Chrome (Playwright) and fix what you find before showing me:

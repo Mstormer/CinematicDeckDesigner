@@ -104,7 +104,7 @@ body.edit{cursor:auto}body.edit [data-e]{cursor:move}body.edit [contenteditable=
  ${A.bar || SECS.some(p => p.at === 'deck') ? `<section class="ed-sec" id="ed-deck"><h3>Whole deck</h3>${sec('deck')}${A.bar ? '<label class="ed-check"><input type="checkbox" id="ed-bar"> Progress bar at the bottom</label>' : ''}</section>` : ''}
  <div class="ed-foot">
   <div class="ed-btns"><button type="button" id="ed-undo">Undo</button><button type="button" id="ed-redo">Redo</button><button type="button" id="ed-rslide">Reset slide</button></div>
-  <button type="button" id="ed-save" class="primary wide">Save</button><button type="button" id="ed-saveas" class="wide">Save as…</button>
+  <button type="button" id="ed-save" class="primary wide">Save</button><button type="button" id="ed-saveas" class="wide">Save as…</button><button type="button" id="ed-audience" class="wide" hidden title="A copy without your notes: slides only, left and right only">Audience copy</button>
   <p class="ed-status" id="ed-status"></p>
   <details class="ed-tips"><summary>How editing works</summary>
    <p>Click to select. Click again to select inside a group. Double-click (or Enter) to edit text; Esc to finish. Drag to move (hold Alt to place freely); drag the corner to resize, the side to change the width. Arrow keys nudge (Shift for 10). A− / A+ or Alt + − / Alt + = change the size by 5%. Delete hides. Ctrl or Cmd+Z undoes, Shift+Z redoes, Ctrl or Cmd+S saves. ‹ › or Page Up/Down change slides; E or Done returns to presenting.</p>
@@ -358,7 +358,7 @@ body.edit{cursor:auto}body.edit [data-e]{cursor:move}body.edit [contenteditable=
   ebtn('ed-prev', () => goto(cur() - 1)); ebtn('ed-next', () => goto(cur() + 1)); ebtn('ed-done', exit);
   ebtn('ed-text', () => { if (isText(sel)) startText(sel); }); ebtn('ed-hide', toggleHide); ebtn('ed-reset', resetSel);
   ebtn('ed-undo', undo); ebtn('ed-redo', redo); ebtn('ed-rslide', resetSlide);
-  ebtn('ed-save', () => A.saver.save()); ebtn('ed-saveas', () => A.saver.saveAs());
+  ebtn('ed-save', () => A.saver.save()); ebtn('ed-saveas', () => A.saver.saveAs()); ebtn('ed-audience', () => A.saver.audience()); $('ed-audience').hidden = !A.saver.audience;
   ebtn('ed-sm', () => bumpSize(-.05)); ebtn('ed-sp', () => bumpSize(.05));
   ed.querySelectorAll('.ed-link[data-ti]').forEach(b => b.addEventListener('click', () => { const t = TG[+b.dataset.ti]; if (t.rect()) select(t); else status(t.none || 'Nothing like that on this slide.', 'warn'); }));
   $('ed-x').addEventListener('input', e => { if (!sel || e.target.value === '') return; setPos(sel, +e.target.value, posOf(sel).y); commitSoon(); });
